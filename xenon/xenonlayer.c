@@ -535,6 +535,8 @@ static XsdkSamplerState frame_sampler;          // point: Settings > Smoothing o
 static XsdkSamplerState frame_sampler_linear;   // linear: smooth and sharp
 // The size the frame is drawn at on the display, for the sharp smoothing.
 static int quad_drawn_width, quad_drawn_height;
+// Settings > Picture size the quad was written for (WriteQuad), so a change is seen (showframe).
+static int quad_picture_size = -1;
 static uint32_t display_width;
 static uint32_t display_height;
 static unsigned int frame_count;
@@ -656,10 +658,16 @@ static void WriteQuad(int width, int height)
         if (quad_height >= (int)display_height - 2) quad_height = (int)display_height;
     }
 
+    // Settings > Picture size: shrunk evenly in the middle of the display, black around it, for a TV that cuts off
+    // the picture's edges (overscan), as Heretic 360's Options > Display > Picture size.
+    quad_picture_size = xenon_pad_picture_size();
+    quad_width = quad_width * quad_picture_size / 100;
+    quad_height = quad_height * quad_picture_size / 100;
+
     quad_drawn_width = quad_width;
     quad_drawn_height = quad_height;
-    printf("witchaven360: frame %dx%d, drawn %dx%d in the middle of %ux%u\n", width, height, quad_width, quad_height,
-           (unsigned)display_width, (unsigned)display_height);
+    printf("witchaven360: frame %dx%d, drawn %dx%d (%d%%) in the middle of %ux%u\n", width, height, quad_width,
+           quad_height, quad_picture_size, (unsigned)display_width, (unsigned)display_height);
 
     half_width = (float)quad_width / (float)display_width;
     half_height = (float)quad_height / (float)display_height;
@@ -817,6 +825,12 @@ void showframe(void)
 
     if (!gpu_open || gpu_failed || frame == NULL || texture_width != xres || texture_height != yres) {
         return;
+    }
+
+    // Settings > Picture size changed: the quad's written again once the GPU's done with it.
+    if (xenon_pad_picture_size() != quad_picture_size) {
+        WaitForGPU();
+        WriteQuad(xres, yres);
     }
 
     // The palette the engine wants on the screen now, brightness and tints applied (curpalettefaded).

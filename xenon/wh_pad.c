@@ -140,6 +140,8 @@ static int dead_zone = DEFAULT_DEAD_ZONE;
 // 1 smooth, 2 sharp; xenonlayer.c, blit.frag). Not the controller's, but kept with its settings, in controller.cfg.
 static int status_bar = 1;
 static int smoothing = 0;
+// Settings > Picture size, per cent of the display (xenonlayer.c): smaller for a TV that cuts the edges off.
+static int picture_size = PICTURE_SIZE_MAX;
 // The rumble going now: how strong, and until when (getticks()); rumble_until 0 when none.
 static int rumble_strength = 0;
 static unsigned int rumble_until = 0;
@@ -306,6 +308,20 @@ void xenon_pad_set_smoothing(int mode)
     smoothing = mode < 0 ? 0 : mode > 2 ? 2 : mode;
 }
 
+int xenon_pad_picture_size(void)
+{
+    if (!layout_loaded) xenon_pad_load_layout();
+    return picture_size;
+}
+
+void xenon_pad_set_picture_size(int percent)
+{
+    if (!layout_loaded) xenon_pad_load_layout();
+    if (percent < PICTURE_SIZE_MIN) percent = PICTURE_SIZE_MIN;
+    if (percent > PICTURE_SIZE_MAX) percent = PICTURE_SIZE_MAX;
+    picture_size = percent / PICTURE_SIZE_STEP * PICTURE_SIZE_STEP;
+}
+
 // The buttons as the game starts; the other settings stay as they are.
 void xenon_pad_reset_layout(void)
 {
@@ -327,6 +343,7 @@ void xenon_pad_load_layout(void)
     dead_zone = DEFAULT_DEAD_ZONE;
     status_bar = 1;
     smoothing = 0;
+    picture_size = PICTURE_SIZE_MAX;
 
     f = fopen(LAYOUT_FILE, "r");
     if (!f) return;
@@ -357,6 +374,10 @@ void xenon_pad_load_layout(void)
         }
         if (!strcmp(key, "statusbar")) {
             status_bar = strcmp(value, "off") != 0;
+            continue;
+        }
+        if (!strcmp(key, "picturesize")) {
+            xenon_pad_set_picture_size(atoi(value));
             continue;
         }
         if (!strcmp(key, "smoothing")) {
@@ -390,6 +411,7 @@ void xenon_pad_save_layout(void)
     fprintf(f, "lookspeed = %d\n", look_speed);
     fprintf(f, "deadzone = %d\n", dead_zone);
     fprintf(f, "statusbar = %s\n", status_bar ? "on" : "off");
+    fprintf(f, "picturesize = %d\n", picture_size);
     fprintf(f, "smoothing = %s\n", smoothing == 1 ? "smooth" : smoothing == 2 ? "sharp" : "off");
     fclose(f);
 }

@@ -114,7 +114,8 @@ D-pad or left stick chooses, A selects, B closes. It isn't in the menus or Setti
   armour, arrows or pikes, the potion and spell chosen.
 - Sound effects, and the music played on an emulated OPL3 chip, as on an AdLib or Sound Blaster card.
 - The opening film.
-- Settings, on Y at the main menu: the sound and music volumes, the resolution, brightness, smoothing, the status
+- Settings, on Y at the main menu: the sound and music volumes, the resolution, brightness, picture size (80% to
+  100% of the screen, shrunk evenly with black around it, for a TV that cuts off the edges: overscan), smoothing, the status
   bar, turn speed and look speed (the right stick across and up and down, each with a gentler curve), the sticks' dead
   zone, invert look, vibration, the
   button layout and a picture of the controls. The version is in the bottom right of the main menu.
@@ -141,7 +142,7 @@ D-pad or left stick chooses, A selects, B closes. It isn't in the menus or Setti
     (written by its own thread once a second, so the game never waits on the drive to log a line) and start.
   - `wh_pad.c`: the controller turned into the keys and stick movement Witchaven reads, one layout in the game and
     another in the menus (it knows which by whether the game has read the controls in the last 200 ms); the button
-    layout, invert look, vibration, turn and look speed, the dead zone, the status bar and smoothing, kept in
+    layout, invert look, vibration, turn and look speed, the dead zone, the picture size, the status bar and smoothing, kept in
     `controller.cfg`; quick save and load; the cheat menu's buttons.
   - `wh_menu360.c`: the Settings > Button layout and Settings > Controls pages, the Help pages on the controls, and
     the version on the main menu.
@@ -191,6 +192,9 @@ All under the `WITCHAVEN360` define.
 
 ## Changes
 
+- **0.3.2:** Picture size in Settings (80% to 100%) for TVs with overscan; the bow no longer shows a cut-off arm in
+  the middle of the screen as it's raised (a picture that can't be widened past one edge now has that edge put at the
+  screen's).
 - **0.3.1:** separate Turn speed and Look speed settings in place of Look sensitivity; looking up and down in
   widescreen as far as in 4:3, so the sky no longer shows a band at the top when looking straight up.
 - **0.3:** look sensitivity and dead-zone settings, with a gentler right stick; smoothing (off, smooth, sharp); the

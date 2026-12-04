@@ -1916,6 +1916,23 @@ static const char *configitem_controller(enum configverb verb, int param) {
         }
         return NULL;
     }
+    if (param == 10) {
+        // Picture size, 80 to 100 per cent, for a TV that cuts the picture's edges off (xenon/xenonlayer.c).
+        int v = xenon_pad_picture_size();
+        if (verb==draw) {
+            static char text[8];
+            snprintf(text, sizeof(text), "%d%%", v);
+            return text;
+        }
+        if (verb==increase) v += PICTURE_SIZE_STEP;
+        else if (verb==decrease) v -= PICTURE_SIZE_STEP;
+        else if (verb==activate) v = v >= PICTURE_SIZE_MAX ? PICTURE_SIZE_MIN : v + PICTURE_SIZE_STEP;
+        if (v != xenon_pad_picture_size()) {
+            xenon_pad_set_picture_size(v);
+            xenon_pad_save_layout();
+        }
+        return NULL;
+    }
     if (param == 6) {
         // Stick dead zone, 0 to 30 per cent by 5s.
         int v = xenon_pad_dead_zone();
@@ -2033,6 +2050,11 @@ void configmenu(void) {
             .type = callback,
             .label = "Brightness",
             .value = { .callback = { configitem_controller, 4 } }
+        },
+        {
+            .type = callback,
+            .label = "Picture size",
+            .value = { .callback = { configitem_controller, 10 } }
         },
         {
             .type = callback,

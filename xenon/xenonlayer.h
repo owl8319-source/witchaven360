@@ -35,6 +35,8 @@ void xenon_pad_gametic(void);
 
 // Settings > Smoothing (wh_pad.c, kept in controller.cfg): 0 off, 1 smooth, 2 sharp.
 int xenon_pad_smoothing(void);
+// Settings > Picture size (wh_pad.c, kept in controller.cfg): 80 to 100 per cent of the display, for overscan.
+int xenon_pad_picture_size(void);
 
 #ifdef __cplusplus
 }

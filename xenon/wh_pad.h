@@ -51,6 +51,12 @@ int xenon_pad_status_bar(void);
 void xenon_pad_set_status_bar(int on);
 int xenon_pad_smoothing(void);
 void xenon_pad_set_smoothing(int mode);
+// Settings > Picture size: 80 to 100 per cent of the display, by 2s (PICTURE_SIZE_*), kept in controller.cfg.
+#define PICTURE_SIZE_MIN 80
+#define PICTURE_SIZE_MAX 100
+#define PICTURE_SIZE_STEP 2
+int xenon_pad_picture_size(void);
+void xenon_pad_set_picture_size(int percent);
 void xenon_pad_reset_layout(void);
 void xenon_pad_load_layout(void);
 void xenon_pad_save_layout(void);

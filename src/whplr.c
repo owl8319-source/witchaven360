@@ -1787,10 +1787,11 @@ void victory(void) {
 // proportion to the space it leaves on each side, so a swing moves smoothly from one to the other.
 //
 // A few pictures (the pike's thrust, the bow drawn, a sword raised) run off both edges of the 320-wide screen at once,
-// so moving them can't hide either cut. Those are drawn from a copy widened by WH360_EXTEND columns each side
-// (wh360_widenedtile): past each edge, what crosses it carries on, at the slant it crosses at, its picture mirrored from
-// just inside the edge, so a shaft or blade runs on and an arm keeps its texture. (Something filling the edge from top
-// to bottom is left cut: mirrored, it would look like a second one.)
+// so moving them can't hide both cuts. Those are drawn from a widened copy (wh360_widenedtile): past an edge, what
+// crosses it carries on, at the slant it crosses at, its picture mirrored from just inside the edge, so a shaft or
+// blade runs on and an arm keeps its texture. Something filling an edge from top to bottom (an arm coming up from below
+// against it) can't be carried on so, mirrored it would look like a second one; then that edge is moved to the
+// screen's edge instead, as a picture against one edge is, and the other side widened twice as far.
 #define WH360_EXTEND 124
 #define WH360_WIDENED 16
 
@@ -1799,11 +1800,25 @@ static int wh360_opaque(const unsigned char *column, int y)
 	return column[y] != 255;
 }
 
-static void wh360_widen(unsigned char *dst, int w, int h, int left)
+// Whether the edge column has something running down nearly all of it.
+static int wh360_edgeblocked(const unsigned char *column, int h)
+{
+	int a = 0, b;
+
+	while (a < h) {
+		if (!wh360_opaque(column, a)) { a++; continue; }
+		for (b = a; b + 1 < h && wh360_opaque(column, b + 1); b++) ;
+		if (b - a + 1 >= h * 4 / 5) return 1;
+		a = b + 1;
+	}
+	return 0;
+}
+
+// Carries on what crosses column 'edge' of 'dst' (columns of 'h', the picture 'w' wide from 'edge' inward), 'ext'
+// columns outward, to the left if 'dir' is -1, the right if 1.
+static void wh360_widen(unsigned char *dst, int w, int h, int edge, int dir, int ext)
 {
 	const int inner = 6;
-	const int edge = left ? WH360_EXTEND : WH360_EXTEND + w - 1;
-	const int dir = left ? -1 : 1;
 	const unsigned char *e = dst + edge * h;
 	const unsigned char *in = dst + (edge - dir * inner) * h;
 	int a = 0;
@@ -1833,42 +1848,39 @@ static void wh360_widen(unsigned char *dst, int w, int h, int left)
 			if (slope < -2.5f) slope = -2.5f;
 		}
 
-		if (b - a + 1 < h * 4 / 5) {
-			for (k = 1; k <= WH360_EXTEND; k++) {
-				const int shift = (int)(slope * (float)k + (slope < 0 ? -0.5f : 0.5f));
-				const int from = edge - dir * (k < w - 1 ? k : w - 1);
-				unsigned char *col = dst + (edge + dir * k) * h;
-				for (y = a; y <= b; y++) {
-					const int sy = y - shift, ny = y + shift;
-					if (sy >= 0 && sy < h && ny >= 0 && ny < h && dst[from * h + sy] != 255)
-						col[ny] = dst[from * h + sy];
-				}
+		for (k = 1; k <= ext; k++) {
+			const int shift = (int)(slope * (float)k + (slope < 0 ? -0.5f : 0.5f));
+			const int from = edge - dir * (k < w - 1 ? k : w - 1);
+			unsigned char *col = dst + (edge + dir * k) * h;
+			for (y = a; y <= b; y++) {
+				const int sy = y - shift, ny = y + shift;
+				if (sy >= 0 && sy < h && ny >= 0 && ny < h && dst[from * h + sy] != 255)
+					col[ny] = dst[from * h + sy];
 			}
 		}
 		a = b + 1;
 	}
 }
 
-// The widened copy of 'tilenum', made the first time it's asked for, in a tile number the game doesn't use; -1 if
-// there's no room.
-static short wh360_widenedtile(short tilenum)
+// The widened copy of 'tilenum', made the first time it's asked for, in a tile number the game doesn't use, and
+// '*anchor': 0 if widened both sides (WH360_EXTEND each), -1 if its left edge goes to the screen's left (and its
+// right widened twice as far), 1 for the right; -1 returned if there's no room, or both edges are blocked.
+static short wh360_widenedtile(short tilenum, int *anchor)
 {
 	static short from[WH360_WIDENED], to[WH360_WIDENED];
+	static signed char anchors[WH360_WIDENED];
 	static int count = 0;
 	unsigned char *copy, *dst;
-	int i, w, h;
+	int i, w, h, blockedl, blockedr, extl, extr;
 	short t;
 
-	for (i = 0; i < count; i++)
-		if (from[i] == tilenum) return to[i];
-	if (count == WH360_WIDENED) return -1;
-
-	for (t = MAXTILES - 1; t > 0; t--) {
-		if (tilesizx[t] > 0 || tilesizy[t] > 0) continue;
-		for (i = 0; i < count && to[i] != t; i++) ;
-		if (i == count) break;
+	for (i = 0; i < count; i++) {
+		if (from[i] == tilenum) {
+			*anchor = anchors[i];
+			return to[i];
+		}
 	}
-	if (t <= 0) return -1;
+	if (count == WH360_WIDENED) return -1;
 
 	w = tilesizx[tilenum];
 	h = tilesizy[tilenum];
@@ -1879,22 +1891,44 @@ static short wh360_widenedtile(short tilenum)
 	if (!copy) return -1;
 	memcpy(copy, (void *)waloff[tilenum], (size_t)w * h);
 
-	dst = (unsigned char *)allocatepermanenttile(t, w + 2 * WH360_EXTEND, h);
+	blockedl = wh360_edgeblocked(copy, h);
+	blockedr = wh360_edgeblocked(copy + (w - 1) * h, h);
+	if (blockedl && blockedr) {
+		free(copy);
+		return -1;
+	}
+	extl = blockedl ? 0 : blockedr ? 2 * WH360_EXTEND : WH360_EXTEND;
+	extr = blockedr ? 0 : blockedl ? 2 * WH360_EXTEND : WH360_EXTEND;
+
+	for (t = MAXTILES - 1; t > 0; t--) {
+		if (tilesizx[t] > 0 || tilesizy[t] > 0) continue;
+		for (i = 0; i < count && to[i] != t; i++) ;
+		if (i == count) break;
+	}
+	if (t <= 0) {
+		free(copy);
+		return -1;
+	}
+
+	dst = (unsigned char *)allocatepermanenttile(t, w + extl + extr, h);
 	if (!dst) {
 		free(copy);
 		return -1;
 	}
-	memset(dst, 255, (size_t)(w + 2 * WH360_EXTEND) * h);
-	memcpy(dst + WH360_EXTEND * h, copy, (size_t)w * h);
+	memset(dst, 255, (size_t)(w + extl + extr) * h);
+	memcpy(dst + extl * h, copy, (size_t)w * h);
 	free(copy);
-	wh360_widen(dst, w, h, 1);
-	wh360_widen(dst, w, h, 0);
+	if (extl) wh360_widen(dst, w, h, extl, -1, extl);
+	if (extr) wh360_widen(dst, w, h, extl + w - 1, 1, extr);
 	picanm[t] = 0;
 
 	from[count] = tilenum;
 	to[count] = t;
+	anchors[count] = (signed char)(blockedl ? -1 : blockedr ? 1 : 0);
+	*anchor = anchors[count];
 	count++;
-	printf("witchaven360: weapon picture %d widened for widescreen, as %d\n", tilenum, t);
+	printf("witchaven360: weapon picture %d widened for widescreen, as %d%s\n", tilenum, t,
+	       blockedl ? ", to the right" : blockedr ? ", to the left" : "");
 	return t;
 }
 
@@ -1903,9 +1937,16 @@ static void wh360_weaponsprite(int thex, int they, short tilenum, signed char sh
 {
 	if (widescreen && (stat & 2) && !(stat & 8) && tilenum >= 0 && tilenum < MAXTILES && tilesizx[tilenum] >= 320
 			&& thex <= 0 && thex + tilesizx[tilenum] >= 320) {
-		const short widened = wh360_widenedtile(tilenum);
+		int anchor = 0;
+		const short widened = wh360_widenedtile(tilenum, &anchor);
 		if (widened >= 0) {
-			overwritesprite(thex - WH360_EXTEND, they, widened, shade, stat, dapalnum);
+			// Widened both sides: where it was. Against an edge it couldn't be widened past: that edge to the
+			// screen's (the margin as below), the other widened twice WH360_EXTEND.
+			const int width = windowx2 - windowx1 + 1, height = windowy2 - windowy1 + 1;
+			const int margin = height > 0 ? scale(width, 120, height) - 160 : 0;
+			const int x = anchor < 0 ? thex - margin : anchor > 0 ? thex + margin - 2 * WH360_EXTEND
+			                                                     : thex - WH360_EXTEND;
+			overwritesprite(x, they, widened, shade, stat, dapalnum);
 			return;
 		}
 	}
